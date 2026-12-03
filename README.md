@@ -111,8 +111,8 @@ python -m src.pipeline generate --task-source src.tasks --task-count 10 --start-
 python -m src.pipeline grade --raw data/runs/pilot/raw.jsonl --verifier src.verifier:verify
 ```
 
-Pass rate bằng PASS / (PASS + FAIL). Lỗi gọi model được đếm riêng. Phần pipeline
-và tổng hợp kết quả được thực hiện với hỗ trợ của Codex.
+Pass rate bằng PASS / (PASS + FAIL). Lỗi gọi model được đếm riêng. Phần verifier, pipeline
+và tổng hợp kết quả được thực hiện với hỗ trợ của AI coding assistant (Antigravity, Codex).
 
 ## Tóm tắt nộp bài của nhóm
 
