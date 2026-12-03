@@ -1,0 +1,38 @@
+{
+  "task": {
+    "task_id": "sample-timetable-v1",
+    "seed": 0,
+    "classes": [
+      {"id": "TOAN", "teacher_id": "LAN", "size": 35},
+      {"id": "LY", "teacher_id": "LAN", "size": 20},
+      {"id": "TIN", "teacher_id": "MINH", "size": 25},
+      {"id": "HOA", "teacher_id": "HOA", "size": 20}
+    ],
+    "rooms": [{"id": "P101", "capacity": 40}, {"id": "P102", "capacity": 25}],
+    "slots": ["08:00", "10:00", "13:00"]
+  },
+  "cases": [
+    {
+      "output": [
+        {"class_id": "TOAN", "room_id": "P101", "slot_id": "08:00"},
+        {"class_id": "LY", "room_id": "P102", "slot_id": "10:00"},
+        {"class_id": "TIN", "room_id": "P102", "slot_id": "08:00"},
+        {"class_id": "HOA", "room_id": "P102", "slot_id": "13:00"}
+      ],
+      "passed": true,
+      "reason_code": "OK",
+      "reason": "Lịch mẫu thỏa cả bốn luật."
+    },
+    {
+      "output": [
+        {"class_id": "TOAN", "room_id": "P101", "slot_id": "08:00"},
+        {"class_id": "LY", "room_id": "P102", "slot_id": "08:00"},
+        {"class_id": "TIN", "room_id": "P101", "slot_id": "13:00"},
+        {"class_id": "HOA", "room_id": "P102", "slot_id": "13:00"}
+      ],
+      "passed": false,
+      "reason_code": "TEACHER_CONFLICT",
+      "reason": "Giảng viên LAN được xếp dạy TOAN và LY cùng lúc 08:00."
+    }
+  ]
+}
