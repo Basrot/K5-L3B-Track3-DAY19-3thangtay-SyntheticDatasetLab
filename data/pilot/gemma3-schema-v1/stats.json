@@ -1,0 +1,19 @@
+{
+  "by_source": {
+    "model": {
+      "attempts": 30,
+      "passed": 7,
+      "failed": 23,
+      "errors": 0,
+      "accepted": 7,
+      "pass_rate": 0.23333333333333334
+    }
+  },
+  "reasons_by_source": {
+    "model": {
+      "FAIL:CAPACITY_EXCEEDED": 12,
+      "FAIL:TEACHER_CONFLICT": 11
+    }
+  },
+  "verifier_version": "1.0.0"
+}

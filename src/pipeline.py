@@ -26,12 +26,36 @@ def _write_row(stream, row):
     stream.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def collect(raw_path, tasks, attempts, generate, *, source, model, settings):
+def _timetable_schema(task):
+    class_ids = [item["id"] for item in task["classes"]]
+    room_ids = [item["id"] for item in task["rooms"]]
+    return {
+        "type": "array",
+        "minItems": len(class_ids),
+        "maxItems": len(class_ids),
+        "prefixItems": [
+            {
+                "type": "object",
+                "properties": {
+                    "class_id": {"type": "string", "const": class_id},
+                    "room_id": {"type": "string", "enum": room_ids},
+                    "slot_id": {"type": "string", "enum": task["slots"]},
+                },
+                "required": ["class_id", "room_id", "slot_id"],
+                "additionalProperties": False,
+            }
+            for class_id in class_ids
+        ],
+    }
+
+
+def collect(raw_path, tasks, attempts, generate, *, source, model, settings, ollama_json_schema=False):
     """Write each attempt immediately and preserve any existing raw run."""
     succeeded = errors = 0
     raw_path.parent.mkdir(parents=True, exist_ok=True)
     with raw_path.open("x", encoding="utf-8", newline="\n") as stream:
         for task, prompt in tasks:
+            request_options = {"json_schema": _timetable_schema(task)} if ollama_json_schema else {}
             for attempt in range(1, attempts + 1):
                 row = {
                     "run_id": uuid4().hex,
@@ -41,10 +65,10 @@ def collect(raw_path, tasks, attempts, generate, *, source, model, settings):
                     "attempt": attempt,
                     "source": source,
                     "model": model,
-                    "settings": settings,
+                    "settings": {**settings, **request_options},
                 }
                 try:
-                    row.update(status="OK", raw_output=generate(prompt))
+                    row.update(status="OK", raw_output=generate(prompt, **request_options))
                     succeeded += 1
                 except ModelCallError as exc:
                     row.update(status="ERROR", raw_output=None, reason_code=exc.code, reason=str(exc))
@@ -106,11 +130,20 @@ def grade(raw_path, output_dir, verify, *, fixture_only=False):
 def _sample():
     config = json.loads(SAMPLE_CONFIG.read_text(encoding="utf-8"))
     task = config["task"]
+    class_ids = ", ".join(item["id"] for item in task["classes"])
+    public_data = {key: task[key] for key in ("classes", "rooms", "slots")}
     prompt = (
-        "Xếp mỗi lớp đúng một lần, chỉ dùng mã lớp, phòng và giờ trong đề. "
-        "Phòng phải đủ chỗ. Mỗi phòng và mỗi giảng viên chỉ được dùng một lần trong mỗi khung giờ. "
-        "Chỉ trả một mảng JSON. Mỗi phần tử có đúng ba trường chuỗi class_id, room_id, slot_id.\n"
-        + json.dumps({key: task[key] for key in ("classes", "rooms", "slots")}, ensure_ascii=False)
+        "Xếp lịch học theo dữ liệu và các ràng buộc dưới đây.\n\n"
+        f"Dữ liệu đề: {json.dumps(public_data, ensure_ascii=False)}\n\n"
+        f"1. Mảng có đúng {len(task['classes'])} phần tử, theo thứ tự lớp: {class_ids}. "
+        "Mỗi lớp xuất hiện đúng một lần trong cả mảng.\n"
+        "2. Mỗi phần tử có đúng ba trường chuỗi: class_id, room_id, slot_id. "
+        "Chỉ dùng mã phòng và khung giờ có trong đề.\n"
+        "3. Sức chứa phòng phải đủ cho sĩ số của lớp. Hai lớp cùng giờ phải dùng hai phòng khác nhau "
+        "và có hai giảng viên khác nhau.\n\n"
+        "Trước khi trả lời, tự kiểm số phần tử, lớp trùng, sức chứa và xung đột giờ. "
+        "Chỉ xuất mảng JSON hợp lệ. Ký tự đầu tiên phải là [ và ký tự cuối cùng phải là ]. "
+        "Không dùng Markdown, dấu backtick, lời giải thích hay văn bản ngoài mảng."
     )
     return task, prompt, config["cases"]
 
@@ -170,6 +203,8 @@ def main(argv=None):
     generate.add_argument("--n-classes", type=_positive_int, default=4)
     generate.add_argument("--temperature", type=float, default=0.7)
     generate.add_argument("--timeout", type=_positive_int, default=60)
+    generate.add_argument("--ollama-json-schema", action="store_true",
+                          help="Constrain the timetable response using Ollama structured outputs.")
     replay = commands.add_parser("grade", help="Grade or regrade an existing raw.jsonl.")
     replay.add_argument("--raw", type=Path, required=True)
     replay.add_argument("--output-dir", type=Path)
@@ -203,6 +238,7 @@ def main(argv=None):
         succeeded, errors = collect(
             raw, tasks, args.attempts, client.generate, source="model", model=model,
             settings={"temperature": args.temperature, "timeout": args.timeout},
+            ollama_json_schema=args.ollama_json_schema,
         )
         print(f"Saved {succeeded} model responses and {errors} errors to {raw}.")
         return

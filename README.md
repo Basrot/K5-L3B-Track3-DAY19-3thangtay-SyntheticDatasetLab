@@ -58,22 +58,58 @@ thành tên model đã cấu hình. Nếu dịch vụ cần token, đặt `LAB_M
 python -m src.pipeline generate --sample --attempts 1 --output-dir data/runs/sample-model
 ```
 
-Khi bộ sinh đề và verifier của nhóm sẵn sàng, chạy thử **10 đề × 3 lượt**:
+Với Ollama chạy cục bộ, thêm `--ollama-json-schema` và dùng
+`LAB_MODEL_BASE_URL=http://localhost:11434/v1`. Pipeline tạo schema theo từng đề
+và lưu schema tại `settings.json_schema` trong `raw.jsonl`. Schema quy định mỗi lớp
+có một mục theo thứ tự trong đề. Verifier vẫn chấm sức chứa và xung đột lịch.
 
 ```text
-python -m src.pipeline generate --task-source src.tasks --task-count 10 --attempts 3 --output-dir data/runs/pilot
+python -m src.pipeline generate --sample --attempts 1 --ollama-json-schema --output-dir data/runs/sample-schema
+```
+
+### Kết quả pilot
+
+Nhóm chạy **Gemma 3 4B (`gemma3:4b`)** qua Ollama với JSON schema, temperature `0.7`
+và verifier `1.0.0`. Pilot gồm 10 đề từ seed 0 đến 9, mỗi đề có 4 lớp, 2 phòng
+và 3 khung giờ. Mỗi đề chạy 3 lượt.
+
+| Tổng lượt | PASS và giữ | FAIL và loại | Lỗi gọi model | Pass rate |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 | 7 | 23 | 0 | 23,3% |
+
+| Lý do verifier ghi nhận | Số lượt |
+| --- | ---: |
+| `CAPACITY_EXCEEDED` · lớp vượt sức chứa phòng | 12 |
+| `TEACHER_CONFLICT` · giảng viên dạy hai lớp cùng giờ | 11 |
+
+Không có lượt nào bị loại vì sai định dạng. Verifier báo lý do đầu tiên phát hiện
+trong mỗi lịch. Có 3 đề có ít nhất một lượt PASS, trong đó 1 đề có cả PASS lẫn FAIL.
+Kết quả chỉ mô tả lần chạy này trên một model và một cấu hình.
+Xem các ca thử lừa verifier trong [báo cáo kiểm thử](reports/redteam.md).
+
+Dataset pilot giữ nguyên từng lượt, kể cả các câu trả lời giống nhau:
+
+- [`raw.jsonl`](data/pilot/gemma3-schema-v1/raw.jsonl) lưu 30 câu trả lời gốc cùng đề, prompt và cấu hình.
+- [`judged.jsonl`](data/pilot/gemma3-schema-v1/judged.jsonl) lưu kết quả của verifier theo từng lượt.
+- [`accepted.jsonl`](data/pilot/gemma3-schema-v1/accepted.jsonl) lưu 7 mẫu giữ.
+- [`rejected.jsonl`](data/pilot/gemma3-schema-v1/rejected.jsonl) lưu 23 mẫu bị loại kèm lý do.
+- [`stats.json`](data/pilot/gemma3-schema-v1/stats.json) lưu số liệu tổng hợp.
+
+### Chạy lại
+
+Để tính lại số liệu từ các phản hồi đã lưu, chạy verifier trên dataset pilot:
+
+```text
+python -m src.pipeline grade --raw data/pilot/gemma3-schema-v1/raw.jsonl --output-dir data/runs/pilot-regrade --verifier src.verifier:verify
+```
+
+Để sinh một đợt mới, đặt `LAB_MODEL=gemma3:4b`, dùng Ollama cục bộ và chọn thư mục
+chưa có `raw.jsonl`. Câu trả lời model có thể khác giữa các đợt chạy.
+
+```text
+python -m src.pipeline generate --task-source src.tasks --task-count 10 --start-seed 0 --n-classes 4 --attempts 3 --temperature 0.7 --timeout 150 --ollama-json-schema --output-dir data/runs/pilot
 python -m src.pipeline grade --raw data/runs/pilot/raw.jsonl --verifier src.verifier:verify
 ```
 
-Bộ sinh cung cấp `make_task(seed, n_classes=...)` và `render_prompt(task)`.
-Pipeline lưu các trường đề công khai theo hợp đồng. Khi chấm lại, hàm verifier nhận đề
-dạng dict và output gốc, trả verdict dạng dict hoặc dataclass. Nếu verifier dùng kiểu
-Task riêng, truyền một hàm chuyển đổi qua `--verifier module:function`.
-
-Mỗi đợt sinh dùng thư mục mới để giữ nguyên `raw.jsonl` của những lần trước. Lệnh
-`grade` tạo lại `judged.jsonl`, `accepted.jsonl`, `rejected.jsonl` và `stats.json`
-từ file thô. Pass rate tính bằng PASS / (PASS + FAIL) và số lỗi gọi model được đếm riêng.
-Output sai định dạng do model trả về được verifier tính FAIL.
-
-Hiện đã kiểm tra luồng bằng fixture và HTTP giả lập. Pilot cần endpoint model, bộ sinh
-đề và verifier thật. Phần pipeline được phát triển với hỗ trợ của Codex.
+Pass rate bằng PASS / (PASS + FAIL). Lỗi gọi model được đếm riêng. Phần pipeline
+và tổng hợp kết quả được thực hiện với hỗ trợ của Codex.

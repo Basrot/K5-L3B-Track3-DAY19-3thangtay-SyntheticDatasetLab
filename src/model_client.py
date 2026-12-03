@@ -28,13 +28,19 @@ class ChatClient:
         self.temperature = temperature
         self.timeout = timeout
 
-    def generate(self, prompt):
-        body = json.dumps({
+    def generate(self, prompt, *, json_schema=None):
+        payload = {
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": self.temperature,
             "stream": False,
-        }).encode("utf-8")
+        }
+        if json_schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "timetable", "schema": json_schema},
+            }
+        body = json.dumps(payload).encode("utf-8")
         request = Request(self.endpoint, data=body, headers={"Content-Type": "application/json"})
         if self.api_key:
             request.add_unredirected_header("Authorization", f"Bearer {self.api_key}")
