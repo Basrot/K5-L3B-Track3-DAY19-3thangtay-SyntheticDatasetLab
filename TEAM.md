@@ -31,6 +31,29 @@ Vai do nhóm tự chia theo hai phần của lab:
 
 Mỗi thành viên tự viết một mục bên dưới (chép mẫu, đổi tiêu đề thành họ tên không dấu và MSSV, ví dụ `## NguyenVanAn-20241234`).
 
+## ThieuTheNgoc-2A202603788
+
+### Phần việc phụ trách
+
+Phần environment của bài toán xếp lịch học mini, gồm [hợp đồng dữ liệu](src/contracts.py), [bộ sinh đề và prompt](src/tasks.py) và [kiểm thử bộ sinh](tests/test_tasks.py).
+
+### Đóng góp cụ thể
+
+- Viết `make_task` để sinh đề tái lập theo seed, mặc định 4 lớp, 2 phòng và 3 khung giờ. Có thể tăng lên 5–6 lớp để thử đề khó hơn.
+- Tạo lịch tham chiếu trước để bảo đảm mỗi đề có lời giải. Lịch xếp đủ mỗi lớp đúng một lần, đúng mã trong đề, đủ sức chứa, không trùng phòng và không trùng giờ dạy của giảng viên. Bộ sinh xáo thứ tự lớp trước khi xuất đề.
+- Viết `render_prompt` để đưa danh sách lớp, phòng, khung giờ, bốn luật và định dạng mảng JSON cho model. Lịch tham chiếu được giữ riêng để kiểm tra.
+- Dùng Codex hỗ trợ triển khai bộ sinh, viết kiểm thử và kiểm tra tích hợp.
+
+### Bằng chứng
+
+- Commit `b0db632` triển khai environment. Verifier thật của nhóm (`1.0.0`) chấm PASS cả 600 lịch tham chiếu từ 100 seed cho mỗi cấu hình từ 1 đến 6 lớp.
+- Khi thử qua pipeline bằng dữ liệu mẫu, 10 lịch hợp lệ được chấm PASS và 10 lịch thiếu lớp được chấm FAIL với lý do `MISSING_CLASS`.
+- Chạy lại kiểm thử bộ sinh từ thư mục gốc của repo.
+
+```text
+python -m unittest discover -s tests -p test_tasks.py -v
+```
+
 ## NguyenGiaNam-2A202603761
 
 ### Phần việc phụ trách
