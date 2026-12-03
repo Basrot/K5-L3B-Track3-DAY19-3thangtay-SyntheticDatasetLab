@@ -6,9 +6,9 @@ Hai phần: **environment** (task + verifier) và **dataset** (sinh → chấm �
 
 ## Thông tin nhóm
 
-- Tên nhóm (`TenNhom`, không dấu, không khoảng trắng):
-- Lớp: `L3A` / `L3B`
-- Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được):
+- Tên nhóm: `3thangtay`
+- Lớp: `L3B`
+- Nơi nộp: [Fork Basrot/K5-L3B-Track3-DAY19-3thangtay-SyntheticDatasetLab](https://github.com/Basrot/K5-L3B-Track3-DAY19-3thangtay-SyntheticDatasetLab)
 - Task nhóm chọn: Xếp lịch học mini theo sức chứa phòng, lịch giảng viên và khung giờ.
 
 ## Thành viên
