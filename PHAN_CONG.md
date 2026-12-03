@@ -1,183 +1,91 @@
-# Phân công LAB 19 cho nhóm 3 người
+# Phân công LAB 19 · Xếp lịch học mini
 
-## Mục tiêu và hiện trạng
+Nhóm chốt đề tài **xếp lịch học mini bằng Python**. Model nhận danh sách lớp, phòng, khung giờ và trả về một lịch dưới dạng JSON. Verifier chấm lịch bằng code. Pipeline lưu câu trả lời gốc rồi xuất mẫu đạt, mẫu bị loại và thống kê.
 
-Repo hiện có đề bài, rubric, mẫu TEAM và guide tương tác; chưa có code environment, verifier hay dataset của nhóm. Các file Python trong phương án dưới đây là đề xuất tạo mới. Nhóm chưa chốt đề tài, model và tên thành viên; Người 1–3 là nhãn vai trò để điền tên sau.
+Phạm vi ban đầu là **4 lớp, 2 phòng, 3 khung giờ**. Đây là nhiệm vụ một lượt, nên mỗi lần gọi model chỉ yêu cầu một lịch hoàn chỉnh. Các file code và dữ liệu được nêu dưới đây là phần nhóm sẽ triển khai. Xem [rubric](RUBRIC.md) và điền tên cùng bằng chứng đóng góp vào [TEAM.md](TEAM.md).
 
-Mục tiêu: tạo một environment nhỏ mà model có lúc làm đúng, có lúc làm sai; dùng verifier bằng code để sinh, chấm và lọc dataset. Nộp code, dataset và README một trang. Không bắt buộc train model, làm giao diện hay đạt số lượng mẫu tối thiểu.
+## 1. Luật bài toán và giao diện chung
 
-Ưu tiên theo [RUBRIC.md](RUBRIC.md): verifier chấm đúng, có thử lừa, số liệu tính lại được, mô tả ý tưởng và giới hạn trung thực. Mỗi người ghi đóng góp và bằng chứng vào [TEAM.md](TEAM.md).
+Một lịch đạt khi thỏa cả bốn điều:
 
-## 1. Bảng phân công
+1. Mỗi lớp trong đề xuất hiện đúng một lần và mọi mã lớp, phòng, giờ đều có trong đề.
+2. Sức chứa phòng lớn hơn hoặc bằng sĩ số của lớp.
+3. Mỗi phòng chỉ có tối đa một lớp trong một khung giờ.
+4. Mỗi giảng viên chỉ dạy tối đa một lớp trong một khung giờ, kể cả khi hai lớp dùng hai phòng khác nhau.
 
-| Thành viên | Vai trò | Phạm vi sở hữu | Sản phẩm phải bàn giao |
-| --- | --- | --- | --- |
-| Người 1 — điền họ tên/MSSV | Environment, task và lời giải tham chiếu | `src/contracts.py`, `src/tasks.py`, `src/environment.py`, `src/reference.py`, `tests/test_environment.py` | Task tái lập theo seed; reset/step; xử lý action sai, giới hạn bước; lời giải tham chiếu; kiểm thử environment |
-| Người 2 — điền họ tên/MSSV | Verifier và thử lừa | `src/verifier.py`, `tests/test_verifier.py`, `tests/fixtures/verifier_cases.jsonl`, `reports/redteam.md` | PASS/FAIL kèm lý do; ca đúng/sai/biên; kết quả thử lừa, cách vá và giới hạn verifier |
-| Người 3 — điền họ tên/MSSV | Pipeline model, dataset và tích hợp | `src/model_client.py`, `src/pipeline.py`, `src/stats.py`, `tests/test_pipeline.py`, `configs/`, `data/`, dependency dùng chung, README nộp bài | Gọi model; lưu output/trajectory; chấm và lọc; thống kê; lệnh chạy lại; đóng gói bài nộp |
+Quy ước v1 là một mảng JSON duy nhất, mỗi phần tử có đúng ba trường chuỗi `class_id`, `room_id` và `slot_id`. Thứ tự các lớp không ảnh hưởng kết quả. Prompt ghi rõ định dạng và bốn luật. Lời giải mẫu của bộ sinh được lưu riêng. Verifier chấp nhận mọi lịch thỏa luật.
 
-Mỗi người tự kiểm phần mình. Người 3 điều phối tích hợp nhưng lỗi thuộc module nào thì chủ module đó sửa. Người 1 và 2 cung cấp sẵn nội dung phần mình để người 3 tổng hợp README.
+| Thành phần | Giao diện đề xuất |
+| --- | --- |
+| Bộ sinh | `make_task(seed, *, n_classes=4) -> Task`. Cùng seed và cấu hình cho cùng một đề. |
+| Task | `task_id`, `seed`, `classes` (mỗi lớp có `id`, `teacher_id`, `size`), `rooms` (mỗi phòng có `id`, `capacity`), `slots` (danh sách mã giờ). ID lớp và phòng là duy nhất trong đề. |
+| Prompt | `render_prompt(task) -> str`. Đưa vào model danh sách lớp, phòng, giờ, luật và định dạng trả lời. |
+| Verifier | `verify(task, raw_output) -> Verdict`. Trả `passed`, `reason_code`, `reason` và `verifier_version`. |
+| Pipeline | Dùng task và câu trả lời gốc để chấm. Mỗi lượt lưu đề, prompt, `run_id`, tên model, cấu hình sinh và trạng thái gọi model. |
 
-## 2. Chốt chung trong 10 phút đầu
+## 2. Đề và lịch mẫu để bắt đầu song song
 
-Cả nhóm cùng chốt những điểm dưới đây trước khi tách ra làm song song:
+| Mã lớp | Giảng viên | Sĩ số |
+| --- | --- | ---: |
+| TOAN | LAN | 35 |
+| LY | LAN | 20 |
+| TIN | MINH | 25 |
+| HOA | HOA | 20 |
 
-- Một task cụ thể, điều kiện đúng và mức độ khó ban đầu.
-- Model được nhìn thấy gì, action nào được phép và định dạng output.
-- Chỉ chấm kết quả cuối hay kiểm cả các bước; không tuyên bố kiểm lập luận nếu chỉ kiểm đáp số.
-- Seed tạo task, giới hạn bước, timeout và quy tắc xử lý lỗi.
-- Model/nơi chạy miễn phí phù hợp; Người 3 thử kết nối ngay để phát hiện trở ngại sớm.
-- Giao diện v1 và 5–8 fixture nhỏ có kết quả mong đợi.
+Hai phòng `P101` và `P102` có sức chứa lần lượt là 40 và 25. Ba khung giờ là `08:00`, `10:00` và `13:00`.
 
-Người 1 ghi giao diện vào `src/contracts.py`. Đây là file dùng chung có một người quản lý; sau phút 10, đổi giao diện phải báo cả nhóm và cập nhật fixture trước khi ghép code.
+Lịch mẫu đạt:
 
-### Giao diện Python đề xuất
-
-Đây là hợp đồng để triển khai, chưa phải API đã tồn tại trong repo:
-
-```python
-make_task(seed: int) -> Task
-reset(task: Task) -> State
-step(task: Task, state: State, action: Action) -> StepResult
-verify(task: Task, candidate: Candidate) -> Verdict
+```json
+[
+  {"class_id": "TOAN", "room_id": "P101", "slot_id": "08:00"},
+  {"class_id": "LY", "room_id": "P102", "slot_id": "10:00"},
+  {"class_id": "TIN", "room_id": "P102", "slot_id": "08:00"},
+  {"class_id": "HOA", "room_id": "P102", "slot_id": "13:00"}
+]
 ```
 
-| Đối tượng | Nội dung cần thống nhất |
-| --- | --- |
-| Task | task_id, seed, prompt/observation công khai, cấu hình và dữ liệu riêng dùng để chấm |
-| State/Action | Trường dữ liệu theo đề tài; action hợp lệ và quy tắc chuyển trạng thái |
-| StepResult | State mới, observation công khai, done, mã lỗi nếu có |
-| Candidate | Output gốc, action/trajectory nếu có, trạng thái chạy và lỗi nếu có |
-| Verdict | passed (bool), reason_code, reason, verifier_version |
+| Ca kiểm | Thay đổi so với lịch đạt | Kết quả mong đợi |
+| --- | --- | --- |
+| Phòng vừa đủ | Giữ nguyên. TIN có 25 người và dùng phòng 25 chỗ. | PASS |
+| Trùng giảng viên | Đổi LY sang `08:00` và chuyển TIN sang `13:00` ở `P101`. Các phòng vẫn được đặt hợp lệ. | FAIL · `TEACHER_CONFLICT` |
+| Trùng phòng | Chuyển HOA sang `08:00` ở `P102`. | FAIL · `ROOM_CONFLICT` |
+| Phòng thiếu chỗ | Chuyển TOAN sang `13:00` ở `P102` và chuyển HOA sang `10:00` ở `P101`. | FAIL · `CAPACITY_EXCEEDED` |
+| Thiếu lớp | Bỏ dòng HOA. | FAIL · `MISSING_CLASS` |
+| Lặp lớp | Thêm một dòng TIN vào phòng `P101` lúc `13:00`. | FAIL · `DUPLICATE_CLASS` |
+| Mã ngoài đề | Đổi phòng của HOA thành `P999`. | FAIL · `UNKNOWN_ID` |
+| Sai định dạng | Trả chuỗi rỗng hoặc hai mảng JSON nối tiếp nhau. | FAIL · `INVALID_OUTPUT` |
 
-Nếu chọn task một lượt, reset/step có thể rất đơn giản; không xây hệ thống nhiều bước chỉ để đủ hình thức.
+## 3. Phân công cho ba người
 
-### Quy tắc dữ liệu và chấm
+| Thành viên | File hoặc thư mục phụ trách | Bàn giao |
+| --- | --- | --- |
+| Người 1 · điền họ tên/MSSV | `src/contracts.py`, `src/tasks.py`, `tests/test_tasks.py` | Bộ sinh đề theo seed, prompt, lịch chứng minh có lời giải và hướng dẫn chạy. |
+| Người 2 · điền họ tên/MSSV | `src/verifier.py`, `tests/test_verifier.py`, `tests/fixtures/verifier_cases.jsonl`, `reports/redteam.md` | Verifier, kiểm thử các luật và báo cáo ca thử lừa verifier. |
+| Người 3 · điền họ tên/MSSV | `src/model_client.py`, `src/pipeline.py`, `src/stats.py`, `configs/`, `data/`, README nộp bài | Pipeline gọi model, chấm lại từ dữ liệu thô, lọc, thống kê và hướng dẫn tái hiện. |
 
-- Tách prompt công khai khỏi đáp án, lời giải tham chiếu hoặc dữ liệu riêng của verifier.
-- Không tin state cuối do model tự khai. Với task nhiều bước, verifier phát lại action trên state sạch và kiểm các ràng buộc đã chốt.
-- Module environment không import verifier hoặc pipeline; verifier chỉ dùng contracts và environment khi cần phát lại; pipeline điều phối các module.
-- Output sai format/action sai không được làm hỏng cả batch.
-- Lỗi API, timeout hoặc exception phải được ghi riêng, không được mặc định PASS.
-- Mỗi lượt có run_id và task_id; lưu seed task, model, cấu hình sinh, output gốc, trajectory nếu có và phiên bản verifier. Seed task không bảo đảm model sinh lại giống hệt.
+**Người 1 — Tạo đề.** Xếp trước một lịch hợp lệ với các cặp phòng/giờ khác nhau. Chọn sĩ số theo sức chứa phòng đã xếp và chỉ dùng lại cùng giảng viên ở các giờ khác nhau. Sau đó xuất đề công khai, xáo thứ tự lớp theo seed và giữ lịch tham chiếu riêng. Tự kiểm tính tái lập và kiểm các lịch tham chiếu đã tạo trước khi ghép verifier. Gửi Người 3 một đề cùng prompt để chạy thử sớm.
 
-### Fixture chung
+**Người 2 — Viết verifier.** Bắt đầu từ đề và các ca mẫu ở trên. Đọc JSON và kiểm kiểu dữ liệu, mã tra cứu, số lần xuất hiện của từng lớp và các xung đột. Ghi lại ít nhất một ca thử lừa, chẳng hạn hai lớp ở hai phòng nhưng cùng giờ và cùng giảng viên. Nếu verifier chấm sai, ghi kết quả trước/sau khi sửa và báo phiên bản mới để chấm lại dữ liệu. Verifier dùng đề công khai và câu trả lời gốc, nên có thể hoàn thiện độc lập với bộ sinh.
 
-Cùng thống nhất ít nhất: một ca đúng, sai đáp án, sai format, output rỗng và một ca vi phạm ràng buộc. Nếu là task nhiều bước, thêm action sai và vượt giới hạn bước.
+**Người 3 — Chạy model và làm dataset.** Dùng ngay đề mẫu để thử gọi model. Dùng câu trả lời mẫu và verifier giả để hoàn thiện lưu file và thống kê trong lúc chờ ghép module. Sau khi ghép, chạy pilot **10 đề × 3 lượt**, lưu cả output gốc và lý do chấm. Nếu model PASS gần như toàn bộ, thử tăng lên 5–6 lớp, vẫn giữ 2 phòng và 3 khung giờ, và gắn nhãn cấu hình riêng. Nếu nhiều FAIL, xem nguyên nhân trước khi đổi độ khó. Ví dụ, lỗi JSON hàng loạt là tín hiệu cần kiểm prompt và định dạng. Người 1 và Người 2 cung cấp nội dung task, luật, ca thử và giới hạn để Người 3 tổng hợp README.
 
-Người 2 quản lý file fixture; Người 1 xác nhận tính hợp lệ theo luật task; Người 3 dùng để thử pipeline. Fixture và mock phải được đánh dấu rõ, tách khỏi dữ liệu model thật.
-
-## 3. Công việc chi tiết và tiêu chí bàn giao
-
-### Người 1 — Environment và task
-
-1. Viết bộ tạo task theo seed, có task_id và prompt rõ ràng.
-2. Viết reset/step; không để trạng thái của lượt trước rò sang lượt sau.
-3. Kiểm action, cập nhật state, điều kiện dừng và giới hạn bước.
-4. Viết solver/lời giải tham chiếu phù hợp đề tài để kiểm task có giải được.
-5. Kiểm cùng seed tạo cùng task, action đúng/sai và reset độc lập.
-6. Bàn giao ví dụ chạy, hướng dẫn sử dụng API, mô tả task và giới hạn cho README.
-
-**Làm ngay khi chưa có module khác:** dùng action viết tay và solver tham chiếu để chạy environment; không cần model hoặc verifier hoàn chỉnh.
-
-**Đạt khi:** chạy được ca hợp lệ; phát hiện action sai; tái lập task theo seed; phân biệt task vô nghiệm với model giải sai. Nếu chưa kiểm được tính giải được, phải ghi giới hạn đó.
-
-### Người 2 — Verifier và thử lừa
-
-1. Viết verify theo luật đã chốt, trả kết quả và lý do có cấu trúc.
-2. Dùng fixture để kiểm ca đúng phải PASS, ca sai phải FAIL.
-3. Thử output rỗng/sai format, liệt kê nhiều đáp án, hằng số, lặp trường nếu dùng JSON và các ca biên phù hợp đề tài.
-4. Với trajectory: thử giả state cuối, action cấm, vượt số bước hoặc đạt đích nhưng vi phạm ràng buộc giữa chừng.
-5. Ghi ca thử, kết quả, lỗi lọt qua, cách vá và kết quả sau vá vào reports/redteam.md.
-6. Tăng verifier_version khi thay đổi luật chấm và báo Người 3 chấm lại pool đã lưu.
-
-**Làm ngay khi environment chưa xong:** kiểm format và luật trên fixture; dùng stub cho phần phát lại. Khi environment sẵn sàng, thay stub và chạy lại các ca trên module thật.
-
-**Đạt khi:** có bằng chứng kiểm ca đúng/sai và ít nhất một lần thử lừa được ghi rõ. Không tuyên bố “không có exploit” hoặc “chính xác 100%” khi chưa có căn cứ.
-
-### Người 3 — Pipeline, dataset và tích hợp
-
-1. Kiểm tra khả năng gọi model; lưu tên model và cấu hình chạy.
-2. Viết pipeline nhận task và gọi model, lưu output gốc ngay sau mỗi lượt.
-3. Gắn verifier, lưu cả mẫu PASS và FAIL kèm lý do; không làm mất pool thô.
-4. Hoàn thiện lọc và loại trùng nếu nhóm chọn; định nghĩa rõ khóa loại trùng.
-5. Viết thống kê đọc từ file thực tế; kiểm tổng lượt và các nhóm kết quả khớp nhau.
-6. Tạo lệnh chạy và lệnh chấm lại/tính lại thống kê; ghi đúng lệnh đã kiểm vào README.
-7. Tổng hợp nội dung từ Người 1, 2 và đóng gói bộ nộp.
-
-**Làm ngay khi module khác chưa xong:** dùng task mẫu, model giả và verifier giả để kiểm lưu file, phân loại kết quả và thống kê; đồng thời thử kết nối model thật.
-
-**Đạt khi:** có một lượt chạy hoàn chỉnh dùng module thật; dữ liệu có nguồn gốc rõ; thống kê tính lại được; README chỉ báo những gì đã chạy. Nếu model chưa chạy được, nộp phần có thật và ghi rõ tình trạng.
-
-## 4. Lịch 105 phút
+## 4. Lịch làm trong 105 phút
 
 | Thời gian | Người 1 | Người 2 | Người 3 |
 | --- | --- | --- | --- |
-| 0–10 phút | Cùng chốt task, luật, contracts và fixture | Cùng chốt; nhận quản lý fixture | Cùng chốt; thử kết nối model |
-| 10–40 phút | Environment tối thiểu, solver, kiểm thử | Verifier trên fixture, ca biên và thử lừa | Pipeline bằng mock, lưu file, thống kê |
-| 40–55 phút | Bàn giao environment, sửa lỗi ghép nối | Thay stub bằng environment thật, chạy lại ca chấm | Ghép module, chạy một lượt xuyên suốt |
-| 55–80 phút | Kiểm task vô nghiệm, hỗ trợ điều chỉnh độ khó | Thử lừa bản thật, vá và báo phiên bản | Chạy pilot khoảng 10 task × vài lượt; chạy thêm nếu đủ thời gian |
-| 80–95 phút | Viết phần task và giới hạn | Chốt verifier, báo cáo exploit và giới hạn | Chấm lại pool nếu cần, xuất dataset và thống kê |
-| 95–105 phút | Kiểm hướng dẫn chạy, ghi đóng góp | Kiểm bằng chứng thử lừa, ghi đóng góp | Chốt README, TEAM và bộ nộp |
+| 0–10 phút | Xác nhận trường dữ liệu và gửi đề mẫu | Chuyển các ca mẫu thành fixture | Thử gọi model, xác nhận cấu hình chạy |
+| 10–40 phút | Viết bộ sinh, prompt và kiểm lịch tham chiếu | Viết verifier và chạy fixture | Dùng mẫu để hoàn thiện pipeline và thống kê |
+| 40–55 phút | Kiểm lịch tham chiếu với verifier thật | Chạy lại ca mẫu và sửa lỗi tích hợp | Ghép module và chạy một lượt xuyên suốt |
+| 55–80 phút | Kiểm đề và điều chỉnh độ khó nếu cần | Chạy ca thử lừa, sửa và ghi kết quả | Chạy pilot và lưu dữ liệu gốc |
+| 80–105 phút | Viết mô tả task và bằng chứng đóng góp | Chốt verifier, báo cáo và bằng chứng đóng góp | Chấm lại nếu cần, xuất dataset, hoàn thiện README và TEAM |
 
-**Mốc bắt buộc theo kế hoạch nhóm:** phút 55 có một lượt chạy xuyên suốt, dù số mẫu nhỏ. Đây là mốc nội bộ đề xuất, không phải yêu cầu bắt buộc của đề bài.
+Mục tiêu nội bộ là có một lượt chạy toàn luồng vào **phút 55**. Mỗi người có thể làm trên một nhánh riêng từ `main` của fork Basrot. Phần dùng chung gồm hợp đồng dữ liệu do Người 1 quản lý, fixture do Người 2 quản lý, cấu hình chạy do Người 3 quản lý. Nếu thay đổi giao diện, báo hai người còn lại và cập nhật ca mẫu cùng lúc. Các nhánh và pull request của nhóm đều nhắm vào [fork Basrot](https://github.com/Basrot/K5-L3B-Track3-DAY19-3thangtay-SyntheticDatasetLab).
 
-Nếu pilot toàn PASS/toàn FAIL, kiểm task bằng solver trước, rồi cân nhắc độ khó/model. Mỗi cấu hình cần nhãn riêng; không gộp số liệu khác cấu hình mà không giải thích.
+## 5. Dữ liệu và kiểm tra trước khi nộp
 
-## 5. Giảm phụ thuộc và xung đột
-
-- Mỗi người làm một nhánh riêng từ main của fork, ví dụ `codex/environment`, `codex/verifier`, `codex/dataset`.
-- Không sửa file của người khác khi chưa trao đổi; lỗi module nào gửi chủ module sửa.
-- Người 1 quản lý contracts; Người 2 quản lý fixture; Người 3 quản lý dependencies và cấu hình chung.
-- Các nhánh đều dùng contracts v1 và fixture chung; không chờ module hoàn thiện để bắt đầu.
-- Ghép bản tối thiểu sớm, sau đó cập nhật từng phần; không để cuối buổi mới tích hợp.
-- Khi verifier đổi, chấm lại toàn bộ output thô đã lưu bằng cùng phiên bản; không bắt buộc gọi lại model.
-- Thống nhất trạng thái đơn giản: đang làm, có bản tối thiểu, đã ghép, đã kiểm.
-- Mỗi người viết phần đóng góp riêng; Người 3 tổng hợp vào TEAM.md để tránh sửa cùng file.
-- Không cần sửa guide. Nếu phải sửa, sửa guide/_src rồi build lại index.html.
-
-### Phạm vi Git
-
-Repo làm việc và nhận bài của nhóm: **Basrot/K5-L3B-Track3-DAY19-3thangtay-SyntheticDatasetLab**.
-
-- Push/PR phục vụ nhóm phải nhắm vào fork trên.
-- Không push vào upstream hoặc mở PR sang repo chương trình khi chưa có yêu cầu riêng.
-- Trước mỗi push, kiểm `git remote -v` và nhánh đích; không force-push main.
-
-## 6. Dữ liệu, số liệu và bộ nộp
-
-Cấu trúc đầu ra đề xuất:
-
-```text
-data/
-  raw.jsonl            # Output gốc và metadata của từng lượt
-  judged.jsonl         # Kết quả chấm, lý do, phiên bản verifier
-  accepted.jsonl       # Mẫu giữ sau quy tắc lọc đã công bố
-  rejected.jsonl       # Mẫu bị loại kèm lý do
-  stats.json           # Số liệu tính từ các file trên
-reports/
-  redteam.md           # Đã thử lừa gì, kết quả và cách vá
-```
-
-Tách rõ: tổng lượt thử, lượt gọi model thành công, lỗi hạ tầng, PASS, FAIL, số trùng và số giữ. Nếu dùng công thức khác, phải định nghĩa rõ và kiểm các nhóm không đếm trùng.
-
-- Tổng lượt thử = lượt có output chấm được + lượt lỗi hạ tầng (theo quy ước đã ghi).
-- Lượt có output chấm được = PASS + FAIL; output sai format được tính FAIL.
-- Nếu chỉ loại trùng trong nhóm PASS: số giữ = PASS - số PASS bị loại trùng.
-- Pass rate = PASS / số lượt có output chấm được; báo riêng số lỗi hạ tầng.
-- Mẫu mock, fixture và lời giải solver không được tính là output model thật.
-- Lưu output gốc để người khác chấm lại; gọi model lại có thể không cho output giống hệt.
-
-### Checklist trước khi nộp
-
-- [ ] Điền tên nhóm, họ tên/MSSV, task và nơi nộp trong TEAM.md.
-- [ ] Có code environment, verifier, phần sinh dữ liệu và hướng dẫn cài/chạy.
-- [ ] Có một lượt kiểm toàn luồng bằng module thật; phần chưa chạy được ghi rõ.
-- [ ] Có dataset giữ và vài mẫu bị loại kèm lý do, truy được về output gốc.
-- [ ] Có bằng chứng thử lừa verifier và kết quả trước/sau vá nếu có.
-- [ ] Chấm pool bằng phiên bản verifier cuối; tính lại thống kê từ dữ liệu.
-- [ ] README một trang: task, luật chấm, model/cấu hình, số liệu, exploit, giới hạn, lệnh chạy.
-- [ ] Mỗi người ghi đóng góp, bằng chứng và việc dùng AI coding assistant vào TEAM.md; README ghi việc dùng AI nếu có.
-- [ ] Kiểm repo/nhánh đích là fork của nhóm trước khi đẩy bài.
-
-Tài liệu phân công này được soạn với hỗ trợ của Codex sau khi đọc repo. Đây là kế hoạch làm việc; không phải bằng chứng rằng code, kiểm thử hay dataset đã hoàn thành.
+- `data/raw.jsonl` lưu một bản ghi cho mỗi lượt thử, gồm đề và cấu hình đủ để chấm lại. Lượt lỗi gọi model lưu trạng thái lỗi. `data/judged.jsonl` lưu PASS/FAIL hoặc lỗi và lý do. Dùng cùng một `run_id` để truy về bản ghi gốc.
+- `data/accepted.jsonl` giữ các lượt PASS. `data/rejected.jsonl` lưu mẫu FAIL kèm lý do. Bản đầu giữ mọi lượt PASS để dễ đối chiếu số liệu. Nếu làm thêm bước loại trùng, ghi rõ quy tắc và báo riêng số mẫu bị loại trùng.
+- `data/stats.json` báo tổng lượt thử, PASS, FAIL, lỗi chạy và số giữ. Tổng lượt thử bằng PASS + FAIL + lỗi chạy. Tính pass rate bằng PASS / (PASS + FAIL) khi có ít nhất một lượt được chấm. Output rỗng hoặc sai định dạng từ một lượt trả lời thành công tính FAIL. Nếu tất cả các lượt đều lỗi, ghi pass rate là không có dữ liệu.
+- Khi verifier đổi, chấm lại pool gốc với một phiên bản thống nhất. Fixture, mock và lịch tham chiếu không tính vào số liệu model.
+- Bộ nộp gồm code có lệnh chạy, dataset có mẫu loại kèm lý do và README một trang ghi đề tài, luật, model, cấu hình, số liệu, kết quả thử lừa và giới hạn. Ghi rõ phần nào chưa chạy và việc sử dụng AI nếu có. Mỗi người thêm bằng chứng đóng góp vào TEAM.md.
