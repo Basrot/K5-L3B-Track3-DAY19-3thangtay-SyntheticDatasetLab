@@ -53,6 +53,29 @@ Phần 2 của lab gồm gọi model, lưu câu trả lời gốc, chấm lại 
 python -m src.pipeline grade --raw data/pilot/gemma3-schema-v1/raw.jsonl --output-dir data/runs/pilot-regrade --verifier src.verifier:verify
 ```
 
+## TranTrongDucTai-2A202603732
+
+### Phần việc phụ trách
+
+Phần 1 (Verifier và thử lừa verifier). Các file phụ trách: [verifier](src/verifier.py), [fixture kiểm thử](tests/fixtures/verifier_cases.jsonl), [kiểm thử verifier](tests/test_verifier.py) và [báo cáo thử lừa](reports/redteam.md).
+
+### Đóng góp cụ thể
+
+- Triển khai `verify(task, raw_output) -> Verdict` (`VERIFIER_VERSION = "1.0.0"`) kiểm tra chặt định dạng JSON v1 (mảng JSON duy nhất, đúng 3 trường chuỗi `class_id`, `room_id`, `slot_id`, không lặp key JSON) và 4 luật bài toán (`INVALID_OUTPUT`, `UNKNOWN_ID`, `DUPLICATE_CLASS`, `MISSING_CLASS`, `CAPACITY_EXCEEDED`, `ROOM_CONFLICT`, `TEACHER_CONFLICT`, `OK`).
+- Chuyển 8 ca mẫu thành 9 ca fixture chuẩn, viết kiểm thử tự động (bao gồm kiểm chứng 30 lịch tham chiếu từ `make_task_with_reference` của Người 1 và tích hợp `grade()` với Người 3).
+- Thực hiện 5 kịch bản thử lừa verifier (trùng giảng viên khác phòng cùng giờ, lặp key trong cùng JSON object gây ghi đè ngầm ở `json.loads`, chèn key lạ/sai kiểu, bọc markdown fence, khoảng trắng ẩn trong ID); tất cả đều bị verifier `1.0.0` chặn đúng.
+- Có sử dụng AI coding assistant (Antigravity) hỗ trợ cài đặt verifier, viết kiểm thử và tổng hợp báo cáo.
+
+### Bằng chứng
+
+- Commit `ac716b0` (PR #2 `9ade590`) và commit `ba5c7ba` (PR #5 `e955928`).
+- Chạy toàn bộ bộ kiểm thử (23/23 tests PASS) và chấm lại dữ liệu pilot (30 lượt: 7 PASS, 23 FAIL, 0 lỗi):
+
+```text
+python -m unittest discover -s tests -v
+python -m src.pipeline grade --raw data/pilot/gemma3-schema-v1/raw.jsonl --output-dir data/runs/pilot-regrade --verifier src.verifier:verify
+```
+
 ## HoVaTen-MSSV
 
 ### Phần việc phụ trách
