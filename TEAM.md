@@ -9,7 +9,7 @@ Hai phần: **environment** (task + verifier) và **dataset** (sinh → chấm �
 - Tên nhóm (`TenNhom`, không dấu, không khoảng trắng):
 - Lớp: `L3A` / `L3B`
 - Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được):
-- Task nhóm chọn:
+- Task nhóm chọn: Xếp lịch học mini theo sức chứa phòng, lịch giảng viên và khung giờ.
 
 ## Thành viên
 
@@ -23,13 +23,35 @@ Vai do nhóm tự chia theo hai phần của lab:
 
 | STT | Họ và tên | MSSV | Vai |
 | --: | --------- | ---- | --- |
-|   1 |           |      |     |
-|   2 |           |      |     |
-|   3 |           |      |     |
+|   1 | Thiều Thế Ngọc | 2A202603788 | Environment và bộ sinh đề |
+|   2 | Trần Trọng Đức Tài | 2A202603732 | Verifier và thử lừa verifier |
+|   3 | Nguyễn Gia Nam | 2A202603761 | Pipeline sinh, chấm, lọc dataset và README |
 
 ## Cá nhân
 
 Mỗi thành viên tự viết một mục bên dưới (chép mẫu, đổi tiêu đề thành họ tên không dấu và MSSV, ví dụ `## NguyenVanAn-20241234`).
+
+## NguyenGiaNam-2A202603761
+
+### Phần việc phụ trách
+
+Phần 2 của lab gồm gọi model, lưu câu trả lời gốc, chấm lại bằng verifier, lọc mẫu và thống kê. Các file chính là [model client](src/model_client.py), [pipeline](src/pipeline.py), [thống kê](src/stats.py) và [kiểm thử pipeline](tests/test_pipeline.py).
+
+### Đóng góp cụ thể
+
+- Dùng đề và lịch mẫu để phát triển pipeline song song với bộ sinh đề và verifier. Tích hợp tùy chọn `--ollama-json-schema` để yêu cầu Ollama trả mảng JSON và lưu schema cùng câu trả lời gốc.
+- Ghép bộ sinh đề và verifier của nhóm, chạy Gemma 3 4B trên 10 đề từ seed 0 đến 9, mỗi đề 3 lượt. Verifier `1.0.0` giữ 7/30 lượt PASS, loại 23 lượt và ghi nhận 0 lỗi gọi model. Trong 23 lượt bị loại, 12 lượt vượt sức chứa phòng và 11 lượt trùng giảng viên.
+- Xuất dataset cùng lý do bị loại và cập nhật README với kết quả pilot và lệnh chấm lại. Đã dùng Codex hỗ trợ viết pipeline, kiểm thử và tổng hợp kết quả.
+
+### Bằng chứng
+
+- Commit pipeline `a7538f3` và commit schema cùng dataset pilot `bd6a47e`.
+- [Dữ liệu gốc](data/pilot/gemma3-schema-v1/raw.jsonl), [mẫu giữ](data/pilot/gemma3-schema-v1/accepted.jsonl), [mẫu bị loại](data/pilot/gemma3-schema-v1/rejected.jsonl) và [thống kê](data/pilot/gemma3-schema-v1/stats.json).
+- Chấm lại từ dữ liệu đã lưu bằng lệnh dưới đây. Kết quả tính lại được là 30 lượt, 7 PASS, 23 FAIL và 0 lỗi gọi model.
+
+```text
+python -m src.pipeline grade --raw data/pilot/gemma3-schema-v1/raw.jsonl --output-dir data/runs/pilot-regrade --verifier src.verifier:verify
+```
 
 ## HoVaTen-MSSV
 
