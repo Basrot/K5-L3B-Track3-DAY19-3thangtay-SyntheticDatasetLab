@@ -91,6 +91,32 @@ class PipelineTests(unittest.TestCase):
             main(["grade", "--raw", str(self.raw), "--fixture-verifier"])
         self.assertFalse((self.output_dir / "judged.jsonl").exists())
 
+    @patch.dict(os.environ, {"LAB_MODEL_BASE_URL": "http://localhost:11434/v1",
+                             "LAB_MODEL": "gemma3:4b"})
+    @patch("src.model_client.urlopen")
+    def test_ollama_schema_cli_sends_task_constraints_and_preserves_raw(self, urlopen):
+        original = " [\n] "
+        urlopen.return_value.__enter__.return_value.read.return_value = json.dumps(
+            {"choices": [{"message": {"content": original}}]}
+        ).encode()
+        main(["generate", "--sample", "--attempts", "1", "--ollama-json-schema",
+              "--output-dir", str(self.output_dir)])
+
+        request = json.loads(urlopen.call_args.args[0].data)
+        response_format = request["response_format"]
+        self.assertEqual(response_format["type"], "json_schema")
+        schema = response_format["json_schema"]["schema"]
+        self.assertEqual(schema["type"], "array")
+        self.assertEqual((schema["minItems"], schema["maxItems"]), (4, 4))
+        self.assertEqual([s["properties"]["class_id"]["const"] for s in schema["prefixItems"]],
+                         ["TOAN", "LY", "TIN", "HOA"])
+        self.assertEqual(schema["prefixItems"][0]["properties"]["room_id"]["enum"], ["P101", "P102"])
+        self.assertEqual(schema["prefixItems"][0]["properties"]["slot_id"]["enum"],
+                         ["08:00", "10:00", "13:00"])
+        row, = read_rows(self.raw)
+        self.assertEqual(row["settings"]["json_schema"], schema)
+        self.assertEqual(row["raw_output"], original)
+
 
 class ChatClientTests(unittest.TestCase):
     @patch("src.model_client.urlopen")
@@ -103,7 +129,9 @@ class ChatClientTests(unittest.TestCase):
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "http://localhost:11434/v1/chat/completions")
         self.assertEqual(request.get_header("Authorization"), "Bearer test")
-        self.assertEqual(json.loads(request.data)["messages"], [{"role": "user", "content": "demo"}])
+        body = json.loads(request.data)
+        self.assertEqual(body["messages"], [{"role": "user", "content": "demo"}])
+        self.assertNotIn("response_format", body)
 
     @patch("src.model_client.urlopen")
     def test_http_failure_exposes_status_without_response_body(self, urlopen):
