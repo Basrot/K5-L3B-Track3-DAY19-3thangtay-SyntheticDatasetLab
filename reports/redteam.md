@@ -14,10 +14,10 @@
 | 4 | Bọc JSON trong markdown fence / nối 2 mảng | Gửi ```` ```json [...] ``` ```` hoặc `[...][...]`. | `FAIL` · `INVALID_OUTPUT` | Giữ đúng quy ước v1: chỉ nhận một mảng JSON duy nhất. |
 | 5 | Khoảng trắng ẩn trong mã | Gửi `"class_id": "TOAN "` thay vì `"TOAN"`. | `FAIL` · `UNKNOWN_ID` | So khớp chính xác từng ký tự, không tự strip để tránh che lỗi định dạng. |
 
-## Phần cần ghép nối với thành viên khác
+## Tình trạng ghép nối với thành viên khác
 
-1. **Chờ Người 1 (`src/contracts.py`, `src/tasks.py`):**
-   - Kiểm tra tích hợp `verify(task, raw_output)` trực tiếp với kiểu dữ liệu `Task` trong `src/contracts.py` và toàn bộ lịch tham chiếu do `make_task()` sinh ra.
-   - Hiện `src/verifier.py` đã hỗ trợ cả `dict` lẫn object có thuộc tính (`Task`) và sẽ tự import `Verdict` từ `src.contracts` ngay khi file này có mặt.
-2. **Chờ Người 3 (`src/pipeline.py`):**
-   - Ghép `verify` vào pipeline chấm `data/raw.jsonl` -> `data/judged.jsonl`, xác nhận model thật có hay trả markdown fence hay không để quyết định có cần nới parser ở `v1.1.0` hay giữ nguyên chuẩn nghiêm ngặt `v1.0.0`.
+1. **Đã kiểm tra với Người 1 (`src/contracts.py`, `src/tasks.py`):**
+   - Toàn bộ 30 lịch tham chiếu sinh từ `make_task_with_reference(seed, n_classes)` (`seed` 0..4, `n_classes` 1..6) đều `PASS` qua `verify()` trong `tests/test_verifier.py`.
+2. **Đã kiểm tra với Người 3 (`src/pipeline.py`):**
+   - `grade(..., verify)` hoạt động tương thích với `Verdict` của `src/verifier.py`, xuất đúng `verifier_version = "1.0.0"` và thống kê `pass_rate`.
+   - Khi chạy model thật trên `data/raw.jsonl`, cần theo dõi tỷ lệ `INVALID_OUTPUT` (ví dụ model bọc markdown fence) để quyết định giữ chuẩn `v1.0.0` hay nâng cấp parser sang `v1.1.0` rồi chấm lại pool gốc.
