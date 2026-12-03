@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
+from src.pipeline import grade
+from src.tasks import make_task_with_reference
 from src.verifier import VERIFIER_VERSION, verify
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "verifier_cases.jsonl"
@@ -154,6 +157,56 @@ class TestVerifierEdgeAndRedTeamCases(unittest.TestCase):
         verdict = verify(SAMPLE_TASK, payload)
         self.assertFalse(verdict.passed)
         self.assertEqual(verdict.reason_code, "UNKNOWN_ID")
+
+
+class TestVerifierIntegration(unittest.TestCase):
+    """Integration checks with Person 1's task generator and Person 3's pipeline."""
+
+    def test_all_generated_reference_schedules_pass(self) -> None:
+        for seed in range(5):
+            for n_classes in range(1, 7):
+                with self.subTest(seed=seed, n_classes=n_classes):
+                    task, reference = make_task_with_reference(seed, n_classes=n_classes)
+                    verdict = verify(task, json.dumps(reference))
+                    self.assertTrue(verdict.passed, verdict.reason)
+                    self.assertEqual(verdict.reason_code, "OK")
+                    record = asdict(verdict)
+                    self.assertEqual(record["verifier_version"], VERIFIER_VERSION)
+
+    def test_pipeline_grade_with_real_verifier(self) -> None:
+        task, reference = make_task_with_reference(0, n_classes=4)
+        rows = [
+            {
+                "run_id": "run-pass",
+                "source": "model",
+                "status": "OK",
+                "task_id": task["task_id"],
+                "task": task,
+                "raw_output": json.dumps(reference),
+                "error": None,
+            },
+            {
+                "run_id": "run-fail",
+                "source": "model",
+                "status": "OK",
+                "task_id": task["task_id"],
+                "task": task,
+                "raw_output": "",
+                "error": None,
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            raw_path = tmp_dir / "raw.jsonl"
+            raw_path.write_text(
+                "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n",
+                encoding="utf-8",
+            )
+            summary = grade(raw_path, tmp_dir / "out", verify)
+            self.assertEqual(summary["verifier_version"], VERIFIER_VERSION)
+            self.assertEqual(summary["by_source"]["model"]["passed"], 1)
+            self.assertEqual(summary["by_source"]["model"]["failed"], 1)
+            self.assertEqual(summary["by_source"]["model"]["pass_rate"], 0.5)
 
 
 if __name__ == "__main__":
