@@ -20,4 +20,14 @@
    - Toàn bộ 30 lịch tham chiếu sinh từ `make_task_with_reference(seed, n_classes)` (`seed` 0..4, `n_classes` 1..6) đều `PASS` qua `verify()` trong `tests/test_verifier.py`.
 2. **Đã kiểm tra với Người 3 (`src/pipeline.py`):**
    - `grade(..., verify)` hoạt động tương thích với `Verdict` của `src/verifier.py`, xuất đúng `verifier_version = "1.0.0"` và thống kê `pass_rate`.
-   - Khi chạy model thật trên `data/raw.jsonl`, cần theo dõi tỷ lệ `INVALID_OUTPUT` (ví dụ model bọc markdown fence) để quyết định giữ chuẩn `v1.0.0` hay nâng cấp parser sang `v1.1.0` rồi chấm lại pool gốc.
+
+## Kết quả pilot với model thật
+
+Nhóm chạy Gemma 3 4B qua Ollama với `--ollama-json-schema` trên 10 đề, mỗi đề 3 lượt. Verifier `1.0.0` ghi nhận **7 PASS, 23 FAIL và 0 lỗi gọi model**. Cả 30 phản hồi đều qua bước kiểm tra định dạng của verifier, nên pilot có **0/30 lượt `INVALID_OUTPUT`**. Kết quả này áp dụng cho cấu hình có schema của lần chạy này.
+
+| Lý do bị loại | Số lượt | Ví dụ thực tế |
+| --- | ---: | --- |
+| `CAPACITY_EXCEEDED` | 12 | Seed 0, lượt 1. Lớp `L04` có 32 người nhưng được xếp vào phòng `P102` chỉ chứa 25 người. |
+| `TEACHER_CONFLICT` | 11 | Seed 3, lượt 1. Giảng viên `GV01` được xếp dạy `L03` và `L02` cùng lúc `08:00`. |
+
+Schema giúp kiểm soát cấu trúc câu trả lời. Verifier vẫn kiểm sức chứa, xung đột phòng và xung đột giảng viên. Mỗi lượt FAIL ghi lý do đầu tiên mà verifier phát hiện. Nhóm giữ nguyên quy tắc chấm của `1.0.0` cho dataset này. Xem [phản hồi gốc](../data/pilot/gemma3-schema-v1/raw.jsonl), [mẫu bị loại](../data/pilot/gemma3-schema-v1/rejected.jsonl) và [thống kê](../data/pilot/gemma3-schema-v1/stats.json).
